@@ -7,17 +7,17 @@ This script (`Rename_Extensions_To_Big_Letter.sh`) renames every file in the **c
 The active command in the script is:
 
 ```bash
-rename 'y/a-z/A-Z/' *
+rename 'y/a-z/A-Z/' ./*
 ```
 
 * `rename` : the Perl-based rename utility.
 * `'y/a-z/A-Z/'` : a transliteration expression (like `tr`) that converts every lowercase letter `a-z` anywhere in the filename to its uppercase equivalent `A-Z`.
-* `*` : the shell glob that expands to every file (and directory entry) in the current working directory.
+* `./*` : the shell glob that expands to every file (and directory entry) in the current working directory. The `./` prefix keeps names starting with `-` from being read as options.
 
 Important details about the real behavior:
 * It operates only on the **current directory** — it does **not** recurse into subdirectories, despite the introductory comment in the script mentioning "and its subdirectories."
 * It uppercases the **entire filename**, not just the extension. For example, `report.txt` becomes `REPORT.TXT`, and `MyFile.txt` becomes `MYFILE.TXT`.
-* There is **no dry-run / preview option** — running the script renames files immediately and unconditionally (subject to whatever the `rename` command matches via `*`).
+* There is **no dry-run / preview option** — running the script renames files immediately and unconditionally (subject to whatever the `rename` command matches via `./*`).
 
 ## Usage
 

@@ -25,7 +25,7 @@ Prerequisites:
 
 ### Step 1 – Verify root privileges
 
-The script compares `$(whoami)` to `root`. If the current user is not root, it prints `Please run as root.\n` and exits with status `1` without doing anything.
+The script compares `$(whoami)` to `root`. If the current user is not root, it prints `Please run as root.` and exits with status `1` without doing anything.
 
 ### Step 2 – Check for available firmware updates
 
@@ -41,5 +41,4 @@ It runs `fwupdmgr update`, which downloads and applies any updates found in Step
 
 - **Firmware flashing is irreversible/risky**: `fwupdmgr update` can flash device firmware (e.g. BIOS/UEFI, disk controllers, peripherals). A failed or interrupted flash can render a device unusable; some updates require a reboot to take effect, which the script does not perform or prompt for.
 - The script's header comment ("Get Devices Firmware Information Script") and the code disagree: the script never runs `fwupdmgr get-devices` (which would just list devices) — it runs `fwupdmgr get-updates` followed by `fwupdmgr update`, which actually checks for and installs updates.
-- The `echo "Please run as root.\n"` call does not use `echo -e`, so `\n` is printed literally instead of as a newline.
 - No confirmation prompt is shown before updates are applied beyond whatever `fwupdmgr update` itself asks (fwupd may prompt per-device depending on version/policy).

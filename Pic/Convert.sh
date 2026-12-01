@@ -19,13 +19,23 @@ require_tools "heif-convert:libheif-examples" rename
 # Big letters in extension (using tr)
 for f in *; do
     new_name=$(echo "$f" | tr 'a-z' 'A-Z')
-    mv "$f" "$new_name"
+    [ "$f" = "$new_name" ] && continue
+    if [ -e "$new_name" ]; then
+        echo "Skipped: '$f' ('$new_name' already exists)" >&2
+        continue
+    fi
+    mv -nT -- "$f" "$new_name"
 done
 
 # Convert HEIC files to JPEG and rename them
 for f in *.HEIC; do
-    heif-convert -q 100 "$f" "${f%.HEIC}.JPG"
+    [ -e "$f" ] || continue
+    if [ -e "${f%.HEIC}.JPG" ]; then
+        echo "Skipped: '$f' ('${f%.HEIC}.JPG' already exists)" >&2
+        continue
+    fi
+    heif-convert -q 100 "./$f" "./${f%.HEIC}.JPG"
 done
 
 # Big letters in extension
-rename 'y/a-z/A-Z/' *
+rename 'y/a-z/A-Z/' ./*

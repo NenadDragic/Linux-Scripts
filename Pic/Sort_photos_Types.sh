@@ -19,13 +19,13 @@ mkdir -p ORG MOV MP4 CR2 HEIC
 # rename 'y/a-z/A-Z/' *
 
 # Move files to the corresponding folders
-mv -t MOV *.MOV
-mv -t MP4 *.MP4
-mv -t CR2 *.CR2
-mv -t HEIC *.HEIC
+mv -n -t MOV ./*.MOV
+mv -n -t MP4 ./*.MP4
+mv -n -t CR2 ./*.CR2
+mv -n -t HEIC ./*.HEIC
 
 # Copy JPEG files to ORG
-cp -t ORG *.JPG *.JPEG
+cp -n -t ORG ./*.JPG ./*.JPEG
 
 # Delete empty directories
 find . -type d -empty -delete

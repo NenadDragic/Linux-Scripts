@@ -21,12 +21,12 @@ require_tools "updatedb:plocate"
 # Check for root privileges
 if [ "$(whoami)" != "root" ]
   then
-    echo "Please run as root.\n"
+    printf 'Please run as root.\n\n'
     exit 1
 fi
 
 # Update APT packages
-echo "\nUpdating APT packages...\n"
+printf '\nUpdating APT packages...\n\n'
 apt -y update
 apt -y upgrade
 apt -y dist-upgrade

@@ -19,7 +19,7 @@ require_tools pv
 # Check if user is root
 if [ "$(whoami)" != "root" ]
   then
-    echo "Please run as root.\n"
+    printf 'Please run as root.\n\n'
     exit 1
 fi
 

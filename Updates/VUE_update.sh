@@ -21,32 +21,38 @@ require_tools wget sudo
 # Check for root privileges
 if [ "$(whoami)" != "root" ]
   then
-    echo "Please run as root.\n"
+    printf 'Please run as root.\n\n'
     exit 1
 fi
 
 # URL to download
 url="https://example.com/somefile.tar.gz"
 
+# Stop until the placeholder URL above is replaced
+if [[ "$url" == *example.com* ]]; then
+    echo "ERROR: Set the real VueScan download URL in this script first." >&2
+    exit 1
+fi
+
 # Filename from URL
 filename=$(basename "$url")
 
 # Use wget to download the file
-wget $url
+wget -O "$filename" "$url" || { echo "ERROR: Download failed." >&2; exit 1; }
 
 # Notify user of download completion
 echo "Download completed."
 
 # Untar the downloaded file
-tar -xzf $filename
+tar -xzf "$filename" || { echo "ERROR: Extraction failed." >&2; exit 1; }
 
 # Notify user of file extraction completion
 echo "File extracted."
 
 # Copy files to necessary directories
-sudo cp vuescan.svg /usr/share/icons/hicolor/scalable/apps/
-sudo cp vuescan.rul /lib/udev/rules.d/60-vuescan.rules
-sudo cp vuescan     /usr/bin/
+sudo cp vuescan.svg /usr/share/icons/hicolor/scalable/apps/ || exit 1
+sudo cp vuescan.rul /lib/udev/rules.d/60-vuescan.rules || exit 1
+sudo cp vuescan     /usr/bin/ || exit 1
 
 # Purge packages
 sudo apt purge ippusbxd

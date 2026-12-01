@@ -19,7 +19,7 @@ require_tools sudo dmidecode
 # Check if the user has root privileges
 if [ "$(whoami)" != "root" ]
   then
-    echo "Please run as root.\n"
+    printf 'Please run as root.\n\n'
     exit 1
 fi
 

@@ -46,6 +46,6 @@ For every `.PVT` file found, echoes `Processing file: $file`, then runs `"$CONVE
 
 - **The `$file` argument passed to `Convert.sh` has no effect.** `Convert.sh`'s own logic (`for f in *`, `for f in *.HEIC`) never reads its positional parameters — it always processes every entry of whatever directory is current when it runs, not the folder containing the matched `.PVT` file, and not scoped to any single file.
 - Neither this script nor `Convert.sh` ever `cd`s into the `.PVT` file's directory, so every invocation of `Convert.sh` acts on the same top-level working directory. If multiple `.PVT` files are found (including in subdirectories), `Convert.sh`'s uppercase-rename/HEIC-convert pass over that top-level directory is effectively repeated once per `.PVT` file found, rather than once per subdirectory containing one.
-- Inherits all of `Convert.sh`'s destructive behavior — it renames every entry in the working directory to uppercase and converts `.HEIC` files to `.JPG` without deleting the source (see `Convert.md`).
+- Inherits all of `Convert.sh`'s unfiltered behavior — it renames every entry in the working directory to uppercase and converts `.HEIC` files to `.JPG` without deleting the source, skipping any name that already exists (see `Convert.md`).
 - Safe/idempotent only to the extent `Convert.sh` is; re-running just re-triggers those effects once per matched `.PVT` file again.
 - Comments and output messages are in English.

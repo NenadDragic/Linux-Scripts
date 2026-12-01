@@ -26,7 +26,7 @@ Prerequisites:
 
 ### Step 1 – Verify root privileges
 
-The script compares `$(whoami)` to `root`. If the current user is not root, it prints `Please run as root.\n` and exits with status `1` without doing anything.
+The script compares `$(whoami)` to `root`. If the current user is not root, it prints `Please run as root.` and exits with status `1` without doing anything.
 
 ### Step 2 – Update the APT package index
 
@@ -58,6 +58,5 @@ Runs `updatedb` to refresh the file-path database used by the `locate` command.
 
 - **Destructive/system-wide impact**: `apt upgrade`/`dist-upgrade`/`autoremove` can install, remove, or replace packages across the entire system; `dist-upgrade` in particular may remove packages to resolve dependency changes. There is no dry-run or confirmation step (all use `-y` except `autoremove`, which will still prompt interactively if it needs confirmation since `-y` was not passed to it).
 - **Possible pending reboot**: if the upgrade includes a kernel, glibc, or similar core package, the script does not detect this or prompt for/perform a reboot — a reboot may still be required afterward for changes to fully take effect.
-- The `echo "\nUpdating APT packages...\n"` call does not use `echo -e`, so the `\n` sequences print literally rather than as newlines.
 - No error handling: if any `apt` command fails (e.g. network issue, held package, lock held by another process), the script continues to the next command regardless.
 - Assumes a Debian/Ubuntu-family distribution; will fail on non-APT systems.
