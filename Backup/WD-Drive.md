@@ -85,6 +85,6 @@ Exit codes for `status`, usable from other scripts:
 - **Exit codes.** `mount`/`umount` exit `0` on success (or nothing to do) and `1` on errors; an unknown command or option exits `2`. `status` uses the codes above.
 - **Doesn't touch data.** The script never writes to the drive; it only unlocks, mounts, unmounts and locks.
 - **Same drive as `WD_Backup.sh`.** Both scripts use the same UUIDs, mapper name and key file, so one can be used after the other. `WD_Backup.sh` can unlock and mount the drive by itself; use this script when you want to inspect or work on the drive manually.
-- **Hardcoded, machine-specific values.** Both UUIDs and the key file path belong to one specific drive and machine (`Debian-Laptop`); update them at the top of the script if the drive is replaced.
+- **Hardcoded, machine-specific values.** Both UUIDs and the key file path belong to one specific drive and machine (`lap-debd-daily-lap`, until December 2026 `Debian-Laptop`); update them at the top of the script if the drive is replaced.
 - **Language.** Console output and comments are in Danish.
 - No dependency on any other script in the folder.

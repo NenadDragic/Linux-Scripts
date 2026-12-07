@@ -37,7 +37,7 @@ require_tools rsync cryptsetup "findmnt:util-linux"
 # Brug:   sudo ./WD_Backup.sh [tilvalg]
 # Hjælp:  ./WD_Backup.sh --hjaelp
 #
-# Nenad Dragic — Debian-Laptop
+# Nenad Dragic — lap-debd-daily-lap
 
 set -uo pipefail
 

@@ -28,7 +28,7 @@ require_tools cryptsetup
 # Dækker kun dette ene drev. Drevet findes via LUKS-UUID'et, så det er ligegyldigt
 # om det hedder sdb eller sdc, og om skrivebordet eller scriptet har låst det op.
 #
-# Nenad Dragic — Debian-Laptop
+# Nenad Dragic — lap-debd-daily-lap
 
 set -uo pipefail
 

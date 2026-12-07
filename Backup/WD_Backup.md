@@ -131,6 +131,6 @@ Exits `1` (with a warning) if no job ran, or if any job's status was not `OK` or
 - **Counting is not free.** `--mangler`/`--tael-foerst` walk every file on both sides over the network, and `--no-inc-recursive` keeps the whole file list in memory (roughly 100 bytes per file). The counted numbers are a snapshot; files changing on a live share can make the real copy differ slightly.
 - **Dry run still unlocks the drive.** `--torloeb` only prevents rsync from writing; the drive is still unlocked and mounted so the comparison can be made.
 - **`--maal` and `--luk`.** With `--maal` the script never mounts anything, so `--luk` only prints the "was already mounted" warning.
-- **Hardcoded, machine-specific values.** The device path, both UUIDs, the key file path and the NAS mount points are tied to one specific drive and machine (`Debian-Laptop`); update them at the top of the script if the drive is replaced.
+- **Hardcoded, machine-specific values.** The device path, both UUIDs, the key file path and the NAS mount points are tied to one specific drive and machine (`lap-debd-daily-lap`, until December 2026 `Debian-Laptop`); update them at the top of the script if the drive is replaced.
 - **Language.** Console output, log lines and comments are in Danish.
 - **Depends on `../File_Handle/SMB.sh`** for mounting the NAS shares; the script exits if it's missing.
