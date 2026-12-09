@@ -17,6 +17,7 @@ An index of the scripts in this folder and their documentation. Each script has 
 | `Update_Flightradar24.sh` | [Update_Flightradar24.md](Update_Flightradar24.md) | Stops the `fr24feed` service, removes the old Flightradar24 package, downloads and installs a hardcoded `.deb` version (`1.0.28-1`) from the official repository, then restarts the service. |
 | `Ventoy-iso-update.sh` | [Ventoy-iso-update.md](Ventoy-iso-update.md) | Downloads new releases of ~20 Linux ISOs (Debian, Fedora, Ubuntu, Tails, Qubes and more), verifies each against the publisher's pinned OpenPGP key fingerprint, copies it to a Ventoy USB stick and reads the copy back. Dry run by default; `--run` does it. Run as a normal user, not with `sudo`. |
 | `VUE_update.sh` | [VUE_update.md](VUE_update.md) | Downloads, extracts, and installs VueScan on a Linux system as root — copying the icon, udev rule, and binary into place, purging conflicting `ippusbxd`/`ipp-usb` packages, and reloading udev rules. Stops if the URL is still the placeholder or if download, extraction or copying fails. |
+| `Pre_Upgrade_Backup.sh` | [Pre_Upgrade_Backup.md](Pre_Upgrade_Backup.md) | Run with `sudo` before a Debian/Ubuntu release upgrade: saves package lists (`dpkg --get-selections`, manual, held), `/etc` and `/usr/local` as tarballs, crontabs, enabled services, DKMS/Snap/Flatpak/pip lists, and the user's dconf dump, GNOME and VS Code extensions into `~/upgrade-backup/<codename>-<date>/` with `SHA256SUMS`. Not a full backup; run `Backup/Backup_USB.sh` after it. |
 
 ---
 
