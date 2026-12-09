@@ -7,7 +7,7 @@ A wrapper that finds the newest DSM configuration export (`.dss`) in `~/Download
 ## Usage
 
 ```console
-chmod +x nas-dss-check.sh
+chmod +x nas-dss-check.sh   # executable in git since v1.2
 ./nas-dss-check.sh                  # newest .dss in ~/Downloads
 ./nas-dss-check.sh file.dss         # a specific export
 ./nas-dss-check.sh --export /tmp/x  # extra options are passed on to nas-dss-check.py
@@ -44,7 +44,7 @@ Resolves its own folder with `readlink -f` and expects `nas-dss-check.py` there.
 
 ### Step 2 – Pick the export
 
-If the first argument ends in `.dss` it is used as the export (and must exist). Otherwise the script takes the most recently modified `*.dss` in `DOWNLOADS`, and prints a note when there is more than one. No `.dss` file at all is an error (exit code `2`).
+If any argument ends in `.dss` (first or after the options, since v1.2) it is used as the export (and must exist); all other arguments are passed on to `nas-dss-check.py`. Otherwise the script takes the most recently modified `*.dss` in `DOWNLOADS`, and prints a note when there is more than one. No `.dss` file at all is an error (exit code `2`).
 
 ### Step 3 – Report the age of the export
 

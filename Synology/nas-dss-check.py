@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Version:      1.1
-# Date:         2026-10-09
+# Version:      1.2
+# Date:         2026-12-09
 # Test Run:
 # Developper:  Nenad(a)dragic(.)com
 #
@@ -14,6 +14,9 @@
 #      i både DSM-scripts og git. Værdierne skrives aldrig ud.
 #
 # v1.1 (2026-10-09): Viser forskellene som diff (slå fra med --no-diff, flere linjer omkring med --context N).
+# v1.2 (2026-12-09): Scripts, som en opgave kalder (fx /volume1/root-scripts/X.sh), tæller som brugt.
+#                    Scripts med "# Status: pause" vises som "på pause" i stedet for "flyt til Old/?".
+#                    Pladsholdere (replace_me, changeme, xxx, <...>) og variable ($VAR, %s) er ikke hemmeligheder.
 #
 # Brug:
 #   python3 nas-dss-check.py ~/Downloads/Dragic_20261009.dss ~/git/Devices/NAS/Synology
@@ -84,12 +87,22 @@ def show_diff(old, new, oldname, newname, context, color):
         print("   " + l)
 
 
+PLACEHOLDER = re.compile(r"^(replace_?me|change_?me|your[_-]?\w*|example\w*|x{3,}|\*{3,}|<[^>]*>|dummy|secret|password|none|null)$", re.I)
+
+
+def is_placeholder(value):
+    """Ikke en rigtig hemmelighed: en variabel ($VAR, ${VAR}), et printf-felt (%s) eller en pladsholder."""
+    v = value.strip("'\"")
+    return (not v) or v.startswith("$") or "%s" in v or bool(PLACEHOLDER.match(v))
+
+
 def scan_secrets(label, text):
     hits = []
     for n, line in enumerate(text.splitlines(), 1):
         # Udkommenterede linjer tælles med: en værdi i en kommentar er lige så synlig i git.
         for rx, what in SECRET_PATTERNS:
-            if rx.search(line):
+            m = rx.search(line)
+            if m and not (m.group(1) and is_placeholder(m.group(1))):
                 hits.append(f"  {label}:{n}: {what}: {mask_line(line)}")
                 break
     return hits
@@ -199,7 +212,19 @@ def main():
                 print(f"{head} AFVIGER fra {cand} ({r:.0%} ens, v{'.'.join(map(str, vt))} mod v{'.'.join(map(str, vg))}, {newer})")
             else:
                 print(f"{head} MANGLER i git")
+        # Scripts, som en opgave kalder med fuld sti (fx bash /volume1/root-scripts/Oprydning.sh), er også i brug.
+        for t in tasks:
+            for path in re.findall(r"/volume\d+/[^\s'\";|&]+\.sh", t["script"]):
+                for k in gitsh:
+                    if path.endswith("/" + k) or os.path.basename(path) == k:
+                        used.add(k)
         rest = sorted(k for k in set(gitsh) - used if not k.startswith("Old/"))
+        paused = [k for k in rest if re.search(r"^#\s*Status:\s*pause", gitsh[k], re.I | re.M)]
+        rest = [k for k in rest if k not in paused]
+        if paused:
+            print("\n   På pause (# Status: pause i headeren):")
+            for k in paused:
+                print(f"     {k}")
         if rest:
             print("\n   I git, men ikke i nogen DSM-opgave (flyt til Old/?):")
             for k in rest:

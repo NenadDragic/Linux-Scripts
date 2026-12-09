@@ -1,6 +1,6 @@
 #!/bin/bash
-# Version:      1.1
-# Date:         2026-10-09
+# Version:      1.2
+# Date:         2026-12-09
 # Test Run:
 # Developper:   Nenad(a)dragic(.)com
 #
@@ -11,6 +11,7 @@
 #        ./nas-dss-check.sh --no-diff        (uden forskellene)
 #        ./nas-dss-check.sh --context 3      (3 uændrede linjer omkring hver forskel)
 # v1.1 (2026-10-09): Forskellene vises som standard (nas-dss-check.py 1.1).
+# v1.2 (2026-12-09): .dss-filen må stå hvor som helst blandt argumenterne (fx efter --no-diff).
 # Exit 0: alt er i sync og ingen hemmeligheder er fundet. Exit 1: noget skal ses på. Exit 2: fejl i opsætningen.
 
 DOWNLOADS="$HOME/Downloads"
@@ -26,9 +27,14 @@ command -v python3 >/dev/null || fejl "python3 findes ikke"
 [[ -f $CHECK ]]  || fejl "$CHECK findes ikke (skal ligge ved siden af dette script)"
 [[ -d $GITDIR ]] || fejl "$GITDIR findes ikke"
 
-# Første argument kan være en .dss-fil. Ellers bruges den nyeste i ~/Downloads.
-if [[ ${1:-} == *.dss ]]; then
-    DSS=$1; shift
+# En .dss-fil kan stå hvor som helst blandt argumenterne. Ellers bruges den nyeste i ~/Downloads.
+DSS=""
+args=()
+for a in "$@"; do
+    if [[ -z $DSS && $a == *.dss ]]; then DSS=$a; else args+=("$a"); fi
+done
+set -- "${args[@]}"
+if [[ -n $DSS ]]; then
     [[ -f $DSS ]] || fejl "$DSS findes ikke"
 else
     shopt -s nullglob
