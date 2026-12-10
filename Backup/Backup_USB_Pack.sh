@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Version:      1.0
-# Date:         2026-10-06
+# Version:      1.1
+# Date:         2026-12-10
 # Test Run:
 # Developper:   Nenad(a)dragic(.)com
 
@@ -14,7 +14,7 @@ fi
 # shellcheck source=/dev/null
 source "$_d/lib/require_tools.sh"
 unset _d
-require_tools tar gzip find awk "flock:util-linux" "findmnt:util-linux" "getfattr:attr"
+require_tools tar gzip find awk dd "cmp:diffutils" "flock:util-linux" "findmnt:util-linux" "getfattr:attr"
 
 set -euo pipefail
 IFS=$'\n\t'
@@ -39,6 +39,15 @@ IFS=$'\n\t'
 #      tar ikke kan gemme og som ikke indeholder data), og antal/samlet størrelse af
 #      xattrs (fx security.capability) skal stemme — tar --compare tjekker ikke xattrs.
 #
+# Mellemlager på hurtig disk (v1.1, standard):
+#   Arkivet pakkes og valideres i $STAGE_ROOT (fx /var/tmp på NVMe), så USB-disken kun
+#   læser mappen — den skal ikke læse og skrive samtidig eller springe mellem arkiv og
+#   mappe under tar --compare (langsomt på en mekanisk disk). Derefter kopieres arkivet
+#   til USB-disken i én sekventiel skrivning (fsync), cachen tømmes, og kopien
+#   sammenlignes byte-for-byte (cmp) med det validerede arkiv. Først da slettes mappen.
+#   Mangler der plads på mellemlageret, eller ligger det på samme disk som backuppen,
+#   pakkes der direkte på USB-disken som i v1.0. --no-stage slår mellemlageret fra.
+#
 # Sikkerhed:
 #   - Rører aldrig en dato, som backup-scriptet kører på (deler v6's låsefil
 #     /var/lock/rsync_backup_<DATO>.lock og holder den, mens datoen behandles).
@@ -50,6 +59,7 @@ IFS=$'\n\t'
 # Brug:   sudo ./Backup_Archive_v1.sh [dry-run|-n] [-y]
 #           dry-run, -n   Vis hvad der ville ske — intet ændres
 #           -y, --yes     Spørg ikke om bekræftelse
+#           --no-stage    Pak direkte på USB-disken (intet mellemlager)
 # Gendan: sudo tar -xpf YYYY-MM-DD.gz --numeric-owner --xattrs --xattrs-include='*' -C <målmappe>
 #         (uden --xattrs-include='*' gendanner tar kun user.* xattrs — fx mistes capabilities)
 
@@ -62,6 +72,8 @@ LOG_DIR="$BACKUP_ROOT/Log/archive"
 BACKUP_LOCK_DIR="/var/lock"                     # v6 låser /var/lock/rsync_backup_<DATO>.lock
 SELF_LOCK="$BACKUP_LOCK_DIR/backup_archive.lock"
 XATTR_NS_REGEX='^(user|security|trusted)\.'      # navnerum rsync -X kopierer (ACL'er kopieres ikke uden -A)
+STAGE_ROOT="${STAGE_ROOT:-/var/tmp}"            # mellemlager på hurtig lokal disk (NVMe)
+STAGE_RESERVE=$((20 * 1024 * 1024 * 1024))      # efterlad mindst 20 GiB ledigt på mellemlager-disken
 
 TAR_META=(--numeric-owner --xattrs --xattrs-include='*')
 
@@ -92,18 +104,22 @@ validerer arkivet mod mappen og sletter mappen kun hvis valideringen består.
 
   dry-run, -n, --dry-run   Vis planen — intet ændres
   -y, --yes                Spørg ikke om bekræftelse
+  --no-stage               Pak direkte på USB-disken (intet mellemlager på NVMe)
   -h, --help               Denne hjælp
 
-Miljøvariabel: BACKUP_ROOT (standard /mnt/usb/Backup)
+Miljøvariabler: BACKUP_ROOT (standard /mnt/usb/Backup)
+                STAGE_ROOT  (mellemlager, standard /var/tmp)
 EOF
 }
 
 DRY_RUN=false
 ASSUME_YES=false
+USE_STAGE=true
 for arg in "$@"; do
     case "$arg" in
         -n|--dry-run) DRY_RUN=true ;;
         -y|--yes) ASSUME_YES=true ;;
+        --no-stage) USE_STAGE=false ;;
         -h|--help) usage; exit 0 ;;
         *)
             # Ordet dry-run må skrives med store eller små bogstaver (Dry-run, DRY-RUN)
@@ -151,11 +167,25 @@ if ! flock -n 8; then
     exit 1
 fi
 
+# Mellemlager: kun hvis STAGE_ROOT findes og ligger på en anden disk end backuppen
+STAGE_ROOT="${STAGE_ROOT%/}"
+STAGE_NOTE=""
+if $USE_STAGE; then
+    if [ -z "$STAGE_ROOT" ] || [ ! -d "$STAGE_ROOT" ]; then
+        USE_STAGE=false; STAGE_NOTE="fra ($STAGE_ROOT findes ikke)"
+    elif [ "$(stat -c %d -- "$STAGE_ROOT")" = "$(stat -c %d -- "$BACKUP_ROOT")" ]; then
+        USE_STAGE=false; STAGE_NOTE="fra ($STAGE_ROOT ligger på samme disk som backuppen)"
+    fi
+else
+    STAGE_NOTE="fra (--no-stage)"
+fi
+
 # -----------------------
 # Hjælpefunktioner
 # -----------------------
 LOG_FILE=""
 CURRENT_PARTIAL=""
+STAGE_DIR=""
 WORK_DIR="$(mktemp -d "${TMPDIR:-/var/tmp}/backup_archive.XXXXXX")"
 
 log() {
@@ -190,6 +220,9 @@ cleanup() {
     if [ -n "$CURRENT_PARTIAL" ] && [ -e "$CURRENT_PARTIAL" ]; then
         rm -f -- "$CURRENT_PARTIAL" 2>/dev/null || true
         log "Oprydning: fjernede ufærdigt arkiv $CURRENT_PARTIAL (mappen er urørt)"
+    fi
+    if [ -n "$STAGE_DIR" ] && [ -d "$STAGE_DIR" ]; then
+        rm -rf -- "$STAGE_DIR" 2>/dev/null || true
     fi
     rm -rf -- "$WORK_DIR" 2>/dev/null || true
 }
@@ -360,6 +393,46 @@ validate_archive() {
     return 0
 }
 
+# Kopierer det validerede arkiv fra mellemlageret til USB-disken og kontrollerer kopien.
+# Returnerer 0 når $2 ligger på USB-disken og er byte-for-byte identisk med $1.
+copy_to_usb() {
+    local src=$1 dst=$2 tag=$3 size avail t0
+    size="$(stat -c %s -- "$src")"
+    avail="$(df -B1 --output=avail -- "${dst%/*}" 2>/dev/null | tail -n 1 | tr -d ' ' || true)"
+    if [[ "$avail" =~ ^[0-9]+$ ]] && [ "$avail" -lt "$size" ]; then
+        err "$tag kun $(hsize "$avail") ledig på USB-disken, arkivet fylder $(hsize "$size") — mappen bevares"
+        return 1
+    fi
+
+    log "$tag kopierer arkivet ($(hsize "$size")) til USB-disken ..."
+    t0=$SECONDS
+    CURRENT_PARTIAL="$dst"
+    if ! dd if="$src" of="$dst" bs=4M conv=fsync status=none 2> "$WORK_DIR/copy.err"; then
+        err "$tag kopiering til USB-disken fejlede — mappen bevares"
+        log_file_excerpt "$WORK_DIR/copy.err"
+        rm -f -- "$dst"
+        CURRENT_PARTIAL=""
+        return 1
+    fi
+    log "$tag   kopieret på $(fmt_dur $((SECONDS - t0)))"
+
+    # Læs kopien fra disken, ikke fra RAM, og sammenlign med det validerede arkiv
+    if ! dd if="$dst" iflag=nocache count=0 status=none 2>/dev/null; then
+        warn "$tag kunne ikke tømme pagecache for kopien — kontrollen læser muligvis fra RAM"
+    fi
+    log "$tag kontrollerer kopien på USB-disken byte-for-byte mod det validerede arkiv"
+    t0=$SECONDS
+    if ! cmp -- "$src" "$dst" > "$WORK_DIR/copycmp.out" 2>&1; then
+        err "$tag kopien på USB-disken er IKKE identisk med det validerede arkiv — mappen bevares"
+        log_file_excerpt "$WORK_DIR/copycmp.out"
+        rm -f -- "$dst"
+        CURRENT_PARTIAL=""
+        return 1
+    fi
+    log "$tag   ok: kopien er identisk ($(fmt_dur $((SECONDS - t0))))"
+    return 0
+}
+
 delete_dir() {
     local dir=$1 tag=$2
     log "$tag sletter mappen $dir"
@@ -383,6 +456,7 @@ process_locked() {
     local archive="$hostdir/$name$ARCHIVE_SUFFIX"
     local partial="$hostdir/.$name$ARCHIVE_SUFFIX.partial"
     local status counts total sockets bytes avail t0 asize
+    local build="$partial" stage_file="" savail need
 
     if is_empty_dir "$dir"; then
         warn "$tag mappen er tom (fx efter en dry-run af backup) — springes over"
@@ -427,17 +501,31 @@ process_locked() {
         warn "$tag kun $(hsize "$avail") ledig. Arkivet bliver normalt mindre end mappen, men løber disken fuld, ryddes op og mappen bevares."
     fi
 
+    # Mellemlager på hurtig disk, hvis der er plads (arkivet er højst ca. mappens størrelse
+    # plus 1 KiB tar-header pr. objekt; derudover holdes STAGE_RESERVE fri)
+    if $USE_STAGE; then
+        need=$((bytes + total * 1024 + STAGE_RESERVE))
+        savail="$(df -B1 --output=avail -- "$STAGE_DIR" 2>/dev/null | tail -n 1 | tr -d ' ' || true)"
+        if [[ "$savail" =~ ^[0-9]+$ ]] && [ "$savail" -ge "$need" ]; then
+            stage_file="$STAGE_DIR/$name$ARCHIVE_SUFFIX"
+            build="$stage_file"
+            log "$tag pakker og validerer på mellemlageret $STAGE_ROOT; USB-disken læser kun mappen"
+        else
+            warn "$tag for lidt plads på $STAGE_ROOT ($(hsize "${savail:-0}") ledig, kræver $(hsize "$need")) — pakker direkte på USB-disken"
+        fi
+    fi
+
     # Pak
     log "$tag pakker med $COMP_NAME ..."
-    CURRENT_PARTIAL="$partial"
+    if [ -z "$stage_file" ]; then CURRENT_PARTIAL="$partial"; fi
     t0=$SECONDS
-    if ! tar --create --file="$partial" --format=posix \
+    if ! tar --create --file="$build" --format=posix \
             "${TAR_COMP[@]}" "${TAR_META[@]}" "${TAR_PROGRESS[@]}" \
             --directory="$hostdir" -- "$name" 2> "$WORK_DIR/create.err"; then
         clear_tty_line
         err "$tag tar kunne ikke oprette arkivet — mappen bevares"
         log_file_excerpt "$WORK_DIR/create.err"
-        rm -f -- "$partial"
+        rm -f -- "$build"
         CURRENT_PARTIAL=""
         return 1
     fi
@@ -446,15 +534,24 @@ process_locked() {
         log "$tag meddelelser fra tar (ikke fejl):"
         log_file_excerpt "$WORK_DIR/create.err" 5
     fi
-    asize="$(stat -c %s -- "$partial" 2>/dev/null || echo 0)"
+    asize="$(stat -c %s -- "$build" 2>/dev/null || echo 0)"
     log "$tag pakket: $(hsize "$asize") på $(fmt_dur $((SECONDS - t0)))"
 
     # Validér
-    if ! validate_archive "$partial" "$hostdir" "$name"; then
+    if ! validate_archive "$build" "$hostdir" "$name"; then
         err "$tag validering FEJLEDE — arkivet kasseres, mappen bevares"
-        rm -f -- "$partial"
+        rm -f -- "$build"
         CURRENT_PARTIAL=""
         return 1
+    fi
+
+    # Mellemlager: kopiér det validerede arkiv til USB-disken og kontrollér kopien
+    if [ -n "$stage_file" ]; then
+        if ! copy_to_usb "$stage_file" "$partial" "$tag"; then
+            rm -f -- "$stage_file"
+            return 1
+        fi
+        rm -f -- "$stage_file"
     fi
 
     # Endeligt navn — overskriv aldrig
@@ -531,9 +628,14 @@ done
 # Plan
 # -----------------------
 echo
-echo "=== BACKUP ARKIVERING v1 ==="
+echo "=== BACKUP ARKIVERING v1.1 ==="
 echo "Backup-rod:   $BACKUP_ROOT   (disk monteret på $FS_TARGET)"
 echo "Komprimering: $COMP_NAME"
+if $USE_STAGE; then
+    echo "Mellemlager:  $STAGE_ROOT ($(findmnt -n -o SOURCE -T "$STAGE_ROOT" 2>/dev/null || echo '?'), $(hsize "$(df -B1 --output=avail -- "$STAGE_ROOT" | tail -n 1 | tr -d ' ')") ledig) — pak/validér her, kopiér derefter til USB"
+else
+    echo "Mellemlager:  $STAGE_NOTE"
+fi
 echo "Ledig plads:  $(hsize "$(df -B1 --output=avail -- "$BACKUP_ROOT" | tail -n 1 | tr -d ' ')")"
 if $DRY_RUN; then echo "Tilstand:     DRY-RUN — intet ændres"; fi
 echo
@@ -580,6 +682,17 @@ if ! $ASSUME_YES; then
 fi
 
 # -----------------------
+# Mellemlager
+# -----------------------
+if $USE_STAGE; then
+    # Rester fra en kørsel, der blev dræbt (fx SIGKILL). Sikkert: SELF_LOCK sikrer, at intet andet arkiv-job kører.
+    for old in "$STAGE_ROOT"/backup_archive_stage.*; do
+        [ -d "$old" ] && [ ! -L "$old" ] && rm -rf --one-file-system -- "$old"
+    done
+    STAGE_DIR="$(mktemp -d "$STAGE_ROOT/backup_archive_stage.XXXXXX")"
+fi
+
+# -----------------------
 # Log
 # -----------------------
 mkdir -p "$LOG_DIR"
@@ -587,6 +700,7 @@ LOG_FILE="$LOG_DIR/archive_$(date +%Y-%m-%d_%H%M%S).log"
 RUN_START=$SECONDS
 log "=== BACKUP ARKIVERING START ==="
 log "Rod: $BACKUP_ROOT  Komprimering: $COMP_NAME  Mapper: ${#CANDIDATES[@]}  PID: $$"
+if $USE_STAGE; then log "Mellemlager: $STAGE_DIR"; else log "Mellemlager: $STAGE_NOTE"; fi
 
 # -----------------------
 # Behandl
