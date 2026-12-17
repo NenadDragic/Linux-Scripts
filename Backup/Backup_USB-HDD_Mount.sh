@@ -17,7 +17,7 @@ unset _d
 require_tools sudo
 
 MOUNT_POINT="/mnt/usb-hdd/Backup"
-UUID="ec1a76d0-ce99-47fe-871a-c591f776fd26"
+UUID="5adfc77e-ed34-428d-9dce-57a9567ff9bf"
 
 sudo mkdir -p "$MOUNT_POINT"
 sudo mount UUID="$UUID" "$MOUNT_POINT" && echo "Mounted OK: $MOUNT_POINT"
