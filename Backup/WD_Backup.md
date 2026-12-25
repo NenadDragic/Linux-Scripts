@@ -1,6 +1,6 @@
 # WD Backup
 
-Copies three NAS shares (`/mnt/NetBackup`, `/mnt/Dragic`, `/mnt/DashCam`) to a LUKS-encrypted WD Elements USB drive using `rsync`. If the drive is not already mounted, the script unlocks it (`cryptsetup`) and mounts it itself. It shows overall progress with Danish thousands separators, writes a timestamped log, and prints a per-job summary at the end. It can also count how many files and how much data are still missing on the drive, either on its own (`--mangler`) or before copying (`--tael-foerst`). By default it only adds and updates files on the drive; deleting files that no longer exist on the source requires the explicit `--spejl` option.
+Copies three NAS shares (`/mnt/NetBackup`, `/mnt/Dragic`, `/mnt/DashCam`) to a LUKS-encrypted WD Elements USB drive using `rsync`. If the drive is not already mounted, the script unlocks it (`cryptsetup`) and mounts it itself. It shows overall progress with Danish thousands separators, writes a timestamped log, and prints a per-job summary at the end. It can also count how many files and how much data are still missing on the drive, either on its own (`--mangler`) or before copying (`--tael-foerst`). By default it only adds and updates files on the drive; deleting files that no longer exist on the source requires the explicit `--spejl` option. After copying it runs [WD_Kontrolsum.sh](WD_Kontrolsum.md), which updates the MD5 checksum lists per device on the drive.
 
 ---
 
@@ -26,6 +26,7 @@ Options:
 | `--plads` | Measure the size of the sources first and compare it with the free space on the drive |
 | `--maal PATH`, `--mål PATH` | Use `PATH` as the destination instead of the encrypted drive; skips unlocking/mounting and the root requirement |
 | `--raatal`, `--råtal` | Show rsync's progress numbers raw, without the Danish thousands separator |
+| `--ingen-kontrolsum` | Don't run `WD_Kontrolsum.sh` after the copy |
 | `--hjaelp`, `--hjælp`, `-h` | Print the help text and exit |
 
 Prerequisites:
@@ -112,13 +113,17 @@ For every entry in `JOBS` (or only the one matching `--kun`):
 
 Prints a table of job / status / time — with `--tael-foerst` also the amount the count found missing — the total time, the free space on the drive and the log path. Each result is also written to the log.
 
-### Step 11 – Optional close (`--luk`)
+### Step 11 – Checksums
+
+Unless `--torloeb` or `--ingen-kontrolsum` was given (and at least one job ran), runs `WD_Kontrolsum.sh --maal <drive>` (plus `--kun NAME` if given) from the same folder, which updates the MD5 lists in `<drive>/Kontrolsummer/` for new and changed files. It also runs after partial jobs, so the lists match what is actually on the drive. If it fails, the run's exit code becomes `1`; if the script is missing, a warning is printed.
+
+### Step 12 – Optional close (`--luk`)
 
 If the script mounted the drive itself, it syncs, unmounts it, and locks it again if it was the one that opened the LUKS container. A drive that was already mounted before the run is left mounted, with a warning.
 
-### Step 12 – Exit code
+### Step 13 – Exit code
 
-Exits `1` (with a warning) if no job ran, or if any job's status was not `OK` or `INTET NYT`; otherwise exits `0`. The EXIT trap then unmounts the shares the script mounted.
+Exits `1` (with a warning) if no job ran, if any job's status was not `OK` or `INTET NYT`, or if the checksum update failed; otherwise exits `0`. The EXIT trap then unmounts the shares the script mounted.
 
 ---
 
@@ -134,3 +139,4 @@ Exits `1` (with a warning) if no job ran, or if any job's status was not `OK` or
 - **Hardcoded, machine-specific values.** The device path, both UUIDs, the key file path and the NAS mount points are tied to one specific drive and machine (`lap-debd-daily-lap`, until December 2026 `Debian-Laptop`); update them at the top of the script if the drive is replaced.
 - **Language.** Console output, log lines and comments are in Danish.
 - **Depends on `../File_Handle/SMB.sh`** for mounting the NAS shares; the script exits if it's missing.
+- **Checksums run after every copy.** On a normal run they take minutes, because only new and changed files are hashed. See [WD_Kontrolsum.md](WD_Kontrolsum.md).

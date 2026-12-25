@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Version:      1.0
-# Date:         2026-10-06
+# Version:      1.1
+# Date:         2026-12-25
 # Test Run:
 # Developper:   Nenad(a)dragic(.)com
 
@@ -30,6 +30,9 @@ require_tools rsync cryptsetup "findmnt:util-linux"
 # Fremdriftens tællere vises med dansk tusindtalsseparator:
 #   (xfr#23262, ir-chk=6513/151321) -> (xfr#23.262, ir-chk=6.513/151.321)
 # Slå det fra med --raatal, hvis du vil have rsyncs rå output.
+#
+# Efter kopieringen køres WD_Kontrolsum.sh, som opdaterer MD5-listerne pr.
+# enhed i <drev>/Kontrolsummer/. Slå det fra med --ingen-kontrolsum.
 #
 # --mangler tæller, hvor mange filer og hvor meget data der mangler at blive
 # kopieret, uden at kopiere noget. --tael-foerst tæller først og kopierer så.
@@ -67,6 +70,7 @@ EXCLUDES=(
 )
 
 # ─── Tilvalg ─────────────────────────────────────────────────────────────────
+KONTROLSUM=1
 TORLOEB=0; SPEJL=0; LUK=0; KUN=""; MAAL_OVERRIDE=""; PLADS=0; RAATAL=0; MANGLER=0; KOPIER_EFTER=0
 FEJLET=0
 
@@ -101,6 +105,7 @@ Tilvalg:
   --plads           Mål kildernes størrelse først, og sammenlign med fri plads.
   --maal STI        Brug denne sti som mål i stedet for det monterede drev.
   --raatal          Vis rsyncs tal råt, uden dansk tusindtalsseparator.
+  --ingen-kontrolsum  Spring opdateringen af MD5-listerne over efter kopien.
   --hjaelp, -h      Denne tekst.
 
 Jobs:
@@ -314,6 +319,7 @@ while [[ $# -gt 0 ]]; do
     --luk)                 LUK=1 ;;
     --plads)               PLADS=1 ;;
     --raatal|--råtal)      RAATAL=1 ;;
+    --ingen-kontrolsum)    KONTROLSUM=0 ;;
     --kun)                 KUN="${2:-}"; shift ;;
     --maal|--mål)          MAAL_OVERRIDE="${2:-}"; shift ;;
     --hjaelp|--hjælp|-h)   hjaelp; exit 0 ;;
@@ -678,6 +684,26 @@ done
 printf '\n  Samlet tid: %02d:%02d:%02d\n' $((samlet/3600)) $((samlet%3600/60)) $((samlet%60))
 printf '  Fri plads på drevet: %s\n' "$(df -h --output=avail "$MOUNT" | tail -n1 | tr -d ' ')"
 printf '  Log: %s\n\n' "$LOG"
+
+# ─── Kontrolsummer ───────────────────────────────────────────────────────────
+# Opdaterer MD5-listerne pr. enhed (WD_Kontrolsum.sh). Kører også efter et
+# delvist job, så listerne passer til det, der faktisk ligger på drevet.
+KS_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/WD_Kontrolsum.sh"
+if [[ $KONTROLSUM -eq 1 && $TORLOEB -eq 0 && ${#RESULTAT[@]} -gt 0 ]]; then
+  if [[ -f "$KS_SCRIPT" ]]; then
+    info "Opdaterer kontrolsummer (WD_Kontrolsum.sh) ..."
+    if bash "$KS_SCRIPT" --maal "$MOUNT" ${KUN:+--kun "$KUN"}; then
+      ok "Kontrolsummer opdateret"
+      log "KONTROLSUM OK"
+    else
+      advar "Kontrolsummerne blev ikke opdateret uden fejl — se kontrolsum-loggen."
+      log "KONTROLSUM FEJL"
+      FEJLET=1
+    fi
+  else
+    advar "Kan ikke finde $KS_SCRIPT — kontrolsummer springes over."
+  fi
+fi
 
 [[ $LUK -eq 1 ]] && luk_drev
 
