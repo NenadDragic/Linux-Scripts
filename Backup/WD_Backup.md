@@ -20,7 +20,7 @@ Options:
 | `--torloeb`, `--tørløb`, `-n` | Dry run: `rsync --dry-run --itemize-changes`, so it lists what would be copied and writes nothing to the drive |
 | `--mangler`, `--status` | Count only: shows per job and in total how many files and how much data are missing on the drive, without copying anything. With `--spejl` it also counts the files that would be deleted |
 | `--tael-foerst`, `--tæl-først` | Like `--mangler`, then copies. Jobs where nothing is missing are skipped. Costs an extra pass over all files before copying starts |
-| `--spejl` | Mirror mode: adds `--delete --delete-excluded`, so files on the drive that are missing on the source (or match an exclude pattern) are deleted. Without it the script only adds and updates |
+| `--spejl` | Mirror mode: adds `--delete --delete-excluded --info=del`, so files on the drive that are missing on the source (or match an exclude pattern) are deleted, and each deleted file is written to the log (`deleting <path>`). Without it the script only adds and updates |
 | `--kun NAME` | Run only the job whose target folder is `NAME`, e.g. `--kun DashCam` |
 | `--luk` | Unmount and lock the drive when the copy finishes (only if the script itself mounted/unlocked it) |
 | `--plads` | Measure the size of the sources first and compare it with the free space on the drive |

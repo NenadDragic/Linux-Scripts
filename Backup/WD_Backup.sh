@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Version:      1.1
-# Date:         2026-12-25
+# Version:      1.2
+# Date:         2026-12-29
 # Test Run:
 # Developper:   Nenad(a)dragic(.)com
 
@@ -457,7 +457,8 @@ RSYNC=( rsync -aH --partial --human-readable --info=progress2 "${EXCLUDES[@]}" )
 # Når fremdriften sendes gennem et rør, er stdout ikke længere en terminal, og
 # rsync begynder at blokbuffre. --outbuf=N holder fremdriften løbende.
 [[ $RAATAL  -eq 0 ]] && RSYNC+=( --outbuf=N )
-[[ $SPEJL   -eq 1 ]] && RSYNC+=( --delete --delete-excluded )
+# --info=del skriver hver fil, der slettes, så sletningerne står i loggen.
+[[ $SPEJL   -eq 1 ]] && RSYNC+=( --delete --delete-excluded --info=del )
 [[ $TORLOEB -eq 1 ]] && RSYNC+=( --dry-run --itemize-changes )
 
 printf '\n%s\n' "${BLD}WD-backup  ·  $(date '+%F %T')${NC}"
