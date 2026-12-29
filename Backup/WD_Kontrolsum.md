@@ -42,6 +42,8 @@ Prerequisites:
 | `FS_UUID` | `8154462f-dffc-481a-b95f-37f048a3236a` | UUID of the filesystem inside the LUKS container (same as in `WD_Backup.sh`) |
 | `ENHED_MAPPER` | `NetBackup/*`, `DashCam`, `Dragic` | Device definitions. `X/*` means every subfolder of `X` is a device |
 | `KS_MAPPE` | `Kontrolsummer` | Folder on the drive for the lists and the cache |
+| `UDELAD_MAPPER` | `#recycle @eaDir #snapshot lost+found` | Folders that are never devices and are never walked; the same as the rsync excludes in `WD_Backup.sh` |
+| `UDELAD_FILER` | `.DS_Store Thumbs.db` | Files left out of the lists, also as in `WD_Backup.sh` |
 | `SEED_FIL` | `Kontrolsummer/kontrolsummer-2026-12-25.tsv` | Full checksum run from 24–25 December 2026, used once as the starting cache |
 
 ### Files on the drive
@@ -75,7 +77,7 @@ For each device, takes the newest list (sorted byte-wise, so `<device>_<date>_<t
 For each device, an embedded Python part:
 
 1. Loads the cache `.cache/<device>.tsv`. If there is none yet, seeds it from `SEED_FIL`, but only for files whose size matches and whose modification time is older than the seed file.
-2. Walks the device folder (sorted, regular files only; symlinks and special files are skipped). A file whose size and `mtime_ns` match the cache reuses its MD5; every other file is hashed. With `--fuld` the cache is ignored.
+2. Walks the device folder (sorted, regular files only; symlinks, special files and the `UDELAD_*` folders and files are skipped). A file whose size and `mtime_ns` match the cache reuses its MD5; every other file is hashed. With `--fuld` the cache is ignored.
 3. Writes the new cache to a temporary file and renames it into place, so the cache is never half-written.
 4. Compares the new list with the newest existing list (ignoring comment lines). Status is `NY` (no list yet), `UÆNDRET` (identical, no new file) or `OPDATERET`. For `NY` and `OPDATERET` it writes `<device>_<date>.md5`, or `<device>_<date>_<HHMMSS>.md5` if a list for today already exists.
 
@@ -94,4 +96,11 @@ When run with `sudo`, `chown -R` gives `Kontrolsummer/` to the invoking user. Pr
 - **Nothing is deleted.** Old lists stay on the drive. Files that disappear from a device simply don't appear in its next list.
 - **Same size and time, different content.** A file changed without its size or modification time changing is not re-hashed in a normal run. `--tjek` (or `--fuld`) finds it.
 - **Second copy.** The lists exist only on the WD drive. To check the VeraCrypt copy, run `--tjek --maal /media/veracrypt1` while both drives are mounted.
+- **Lists for the NAS.** The script can also make lists for the source shares on the NAS. Make a folder with symlinks to the mounted shares and use it as `--maal`; the lists and the cache then go in its `Kontrolsummer/` folder:
+  ```console
+  mkdir -p ~/nas-kontrolsum
+  for d in NetBackup Dragic DashCam; do ln -sfn /mnt/$d ~/nas-kontrolsum/$d; done
+  ./WD_Kontrolsum.sh --maal ~/nas-kontrolsum
+  ```
+  Top folders are followed even when they are symlinks (`find -H`). Because the excluded folders and files are the same as in `WD_Backup.sh`, the paths in the NAS lists and the drive lists are the same, so the two can be compared with `diff` (after removing the `#` lines). The first run over the network reads everything (about 95 MB/s over CIFS).
 - **Language.** Console output, log lines and comments are in Danish.

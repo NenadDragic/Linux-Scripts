@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version:      1.0
+# Version:      1.1
 # Date:         2026-12-25
 # Test Run:
 # Developper:   Nenad(a)dragic(.)com
@@ -47,6 +47,9 @@ FS_UUID="8154462f-dffc-481a-b95f-37f048a3236a"
 # ─── Enheder ─────────────────────────────────────────────────────────────────
 ENHED_MAPPER=( "NetBackup/*" "DashCam" "Dragic" )   # "X/*" = hver undermappe er en enhed
 KS_MAPPE="Kontrolsummer"
+# Samme udeladelser som rsync i WD_Backup.sh, så lister fra NAS og drev passer.
+UDELAD_MAPPER="#recycle @eaDir #snapshot lost+found"
+UDELAD_FILER=".DS_Store Thumbs.db"
 # Første startværdi til cachen: den fulde gennemgang fra 24.–25.12.2026.
 SEED_FIL="Kontrolsummer/kontrolsummer-2026-12-25.tsv"
 
@@ -127,8 +130,10 @@ for m in "${ENHED_MAPPER[@]}"; do
     top="${m%/\*}"
     [[ -d "$ROD/$top" ]] || continue
     while IFS= read -r -d '' d; do
-      ENHEDER+=("$top/$(basename "$d")")
-    done < <(find "$ROD/$top" -mindepth 1 -maxdepth 1 -type d -print0 | sort -z)
+      d=$(basename "$d")
+      [[ " $UDELAD_MAPPER " == *" $d "* ]] && continue
+      ENHEDER+=("$top/$d")
+    done < <(find -H "$ROD/$top" -mindepth 1 -maxdepth 1 -type d -print0 | sort -z)
   else
     [[ -d "$ROD/$m" ]] && ENHEDER+=("$m")
   fi
@@ -190,10 +195,11 @@ for e in "${ENHEDER[@]}"; do
   # Python gør selve arbejdet: gennemgår enheden, genbruger cachen og skriver
   # en ny dateret liste, hvis indholdet har ændret sig. Sidste linje på stdout
   # er "RESULTAT|filer|beregnet|bytes beregnet|status|listenavn|fejl".
-  res=$(python3 -I - "$ROD" "$e" "$KS_MAPPE" "$DATO" "$FULD" "$SEED_FIL" "$VIS_STATUS" "$LOG" <<'PY'
+  res=$(python3 -I - "$ROD" "$e" "$KS_MAPPE" "$DATO" "$FULD" "$SEED_FIL" "$VIS_STATUS" "$LOG" "$UDELAD_MAPPER" "$UDELAD_FILER" <<'PY'
 import os, sys, hashlib, time, stat
 
 rod, enhed, ks, dato, fuld, seed_rel, vis, logfil = sys.argv[1:9]
+udelad_mapper = set(sys.argv[9].split()); udelad_filer = set(sys.argv[10].split())
 fuld = fuld == '1'; vis = vis == '1'
 navn = os.path.basename(enhed)
 ksdir = os.path.join(rod, ks, navn)
@@ -234,8 +240,11 @@ def fejlet(e):
     log.write(f"{time.strftime('%F %T')}  FEJL {navn}: {e}\n")
 
 for dp, dns, fns in os.walk(os.path.join(rod, enhed), onerror=fejlet):
-    dns.sort(); fns.sort()
+    dns[:] = sorted(d for d in dns if d not in udelad_mapper)
+    fns.sort()
     for fn in fns:
+        if fn in udelad_filer:
+            continue
         fuldsti = os.path.join(dp, fn)
         p = os.path.relpath(fuldsti, rod)
         try:
